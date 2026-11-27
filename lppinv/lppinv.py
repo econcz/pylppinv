@@ -1,3 +1,4 @@
+import datetime
 import numbers
 import numpy                           as np
 from   typing          import Sequence
@@ -43,6 +44,96 @@ class LPPinvInputError(Exception):
         """
         return {"error": self.message, "code": self.code}
 
+def _float(x):
+    """
+    Return True if `x` can be stored as a float64 value (NaN and inf
+    included); False for integers too large for a float (e.g. 10**400).
+    """
+    try:
+        float(x)
+        return True
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+def _numeric(x, name):
+    """
+    Return `x` (array_like) as a float64 array with at most 2 dimensions;
+    otherwise (also masked entries, dates or times, inside lists, tuples
+    and object arrays as well, a list or object array that contains itself,
+    or a failing conversion method of `x`) raise an LPPinvInputError.
+    """
+    try:
+        _leaves(x, name)                               # at any depth
+        # a date or time would give days or seconds since 1970
+        if np.asarray(x).dtype.kind in "mM":
+            raise LPPinvInputError(f"{name} must be numeric, not a date or "
+                                   f"time (convert it to numbers "
+                                   f"explicitly).")
+        # a complex number would drop the imaginary part
+        if np.iscomplexobj(x):
+            raise LPPinvInputError(f"{name} must be real, not complex.")
+        a = np.asarray(x, dtype=np.float64)
+    except LPPinvInputError:
+        raise
+    except (TypeError, ValueError, OverflowError):
+        raise LPPinvInputError(f"{name} must be a numeric array (not "
+                               f"ragged).")
+    except Exception as e:
+        # e.g. a RuntimeError of its __array__
+        raise LPPinvInputError(f"{name} could not be converted to a "
+                               f"numeric array ({type(e).__name__}: "
+                               f"{e}).") from e
+    if  a.ndim > 2:
+        raise LPPinvInputError(f"{name} must have at most 2 dimensions, "
+                               f"got {a.ndim}.")
+    return a
+
+def _leaves(x, name):
+    """
+    Raise an LPPinvInputError for a masked entry (np.ma) or a date or time
+    (datetime64, timedelta64, datetime.date, .time, .timedelta) at any
+    depth of `x` (lists, tuples, object arrays), whose entries np.asarray()
+    converts one by one (a masked 99 gave 99, a datetime64 its days since
+    1970). Arrays of a numeric dtype are not walked. A list or object array
+    that contains itself raises an LPPinvInputError as well (it was walked
+    forever); a container repeated without a cycle is walked once.
+    """
+    when  = (np.datetime64, np.timedelta64, datetime.date, datetime.time,
+             datetime.timedelta)
+    stack = [(x, False)]
+    # ids of the open and the walked containers
+    path  = set()
+    seen  = set()
+    while stack:
+        v, leave = stack.pop()
+        # all its entries are walked
+        if  leave:
+            path.discard(id(v))
+            continue
+        if  v is np.ma.masked or (isinstance(v, np.ndarray) and
+                                  np.ma.is_masked(v)):
+            raise LPPinvInputError(f"{name} must not contain masked "
+                                   f"(missing) values.")
+        if  isinstance(v, when) or (isinstance(v, np.ndarray) and
+                                    v.dtype.kind in "mM"):
+            raise LPPinvInputError(f"{name} must be numeric, not a date or "
+                                   f"time (convert it to numbers "
+                                   f"explicitly).")
+        if  isinstance(v, np.ndarray) and v.dtype == object:
+            items = v.ravel().tolist()                 # entries, not rows
+        elif isinstance(v, (list, tuple)):
+            items = v
+        else:
+            continue
+        if  id(v) in path:                             # inside itself
+            raise LPPinvInputError(f"{name} must not contain itself (a "
+                                   f"cyclic list or array).")
+        if  id(v) not in seen:                         # [a, a]: walk a once
+            path.add(id(v))
+            seen.add(id(v))
+            stack.append((v, True))
+            stack.extend((e, False) for e in items)
+
 def lppinv(
     c:              Sequence[float]                         | None = None,
     A_ub:           Sequence[Sequence[float]]               | None = None,
@@ -85,23 +176,30 @@ def lppinv(
         Matrix for equality constraints A_eq @ x = b_eq.
     b_eq : array_like of shape (j,), optional
         Right-hand side vector for equality constraints. ±inf raises an
-        LPPinvInputError.
+        LPPinvInputError, as do masked entries (np.ma) and dates or times
+        (datetime64, timedelta64, datetime), also inside lists, tuples and
+        object arrays, and a failing conversion method (e.g. __array__) in
+        A_ub, b_ub, A_eq and b_eq.
     non_negative : bool, default = True
         If False, no default nonnegativity is applied.
     bounds : sequence of (low, high), optional
         Bounds on variables, passed to CLSP as `bounds` and enforced
-        exactly. If a single tuple (low, high) is given, it is applied to
-        all variables. None denotes an unbounded side (a lower bound of 0
-        if `non_negative` is True). If None, defaults to (0, None) for each
-        variable (non-negativity).
+        exactly. If a single pair (low, high) is given (a tuple, list or
+        1-D array), it is applied to all variables; a sequence of pairs or
+        a (p, 2) array gives one pair per variable. None denotes an
+        unbounded side (a lower bound of 0 if `non_negative` is True). If
+        None, defaults to (0, None) for each variable (non-negativity).
+        Empty sequences are rejected. Each pair must contain two real
+        scalars or None; malformed pairs raise an LPPinvInputError.
     replace_value : float or None, default = np.nan
         Final replacement value for any cell in the returned CLSP.x that
         violates the specified bounds by more than the given tolerance
-        (a safeguard; the bounds are enforced exactly by CLSP).
+        (a safeguard; the bounds are enforced exactly by CLSP). If None,
+        no cell is replaced (as in pytmpinv).
     tolerance : float, optional
         Tolerance of CLSP (bounded least squares, Step 2 verification) and
-        of the bounds in `replace_value`. Default is the square root of
-        machine epsilon.
+        of the bounds in `replace_value`. Default (also for None) is the
+        square root of machine epsilon.
     cond_tolerance : float or None, default = None
         Singular-value cutoff for the custom condition number function.
         If None, the implementation uses an internal relative cutoff of 1e-14.
@@ -140,7 +238,32 @@ def lppinv(
     ------
     LPPinvInputError
         If the constraint sets, bounds or alpha are malformed.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from lppinv import lppinv
+    >>> # x1 + x2 <= 4, x1 - x2 <= 1, x1 + 3 x2 <= 9, x >= 0
+    >>> model = lppinv(A_ub=[[1, 1], [1, -1], [1, 3]], b_ub=[4, 1, 9])
+    >>> print(np.round(model.x.ravel(), 4), np.round(model.y.ravel(), 4))
+    [2. 2.] [0. 1. 1.]
     """
+    # scalar options, validated before any use
+    for name, v in (("non_negative", non_negative),
+                    ("slack_sign",   slack_sign)):
+        if not (isinstance(v, (bool, np.bool_)) or
+                (isinstance(v, numbers.Integral) and v in (0, 1))):
+            raise LPPinvInputError(f"{name} must be True or False.")
+    if  replace_value is not None and (isinstance(replace_value,
+                                                  (bool, np.bool_)) or
+                                       not isinstance(replace_value,
+                                                      numbers.Real) or
+                                       not _float(replace_value)):
+        raise LPPinvInputError("replace_value must be None or a number.")
+    # None: the default, also for the bound check of x
+    if  tolerance is None:
+        tolerance = np.sqrt(np.finfo(float).eps)
+
     # assert conformability of constraint sets (A_ub, b_ub) and (A_eq, b_eq)
     if  not ((A_ub is not None and b_ub is not None)  or
              (A_eq is not None and b_eq is not None))                          \
@@ -150,44 +273,62 @@ def lppinv(
                                "(A_ub, b_ub) or (A_eq, b_eq) must be "
                                "provided.")
     if  A_ub is not None:
-        A_ub = np.asarray(A_ub, dtype=np.float64)
-        if A_ub.ndim == 1:
+        A_ub = _numeric(A_ub, "A_ub")
+        # a scalar or vector: one row
+        if A_ub.ndim < 2:
             A_ub = A_ub.reshape(1, -1)
-        b_ub = np.asarray(b_ub, dtype=np.float64).reshape(-1, 1)
+        b_ub = _numeric(b_ub, "b_ub").reshape(-1, 1)
         if np.any(b_ub == -np.inf):                    # x ≤ -inf: infeasible
             raise LPPinvInputError("b_ub must not contain -inf (no x "
                                    "satisfies A_ub @ x <= -inf).")
         if A_ub.shape[0] != b_ub.shape[0]:
             raise LPPinvInputError(f"A_ub and b_ub must have the same number "
                                    f"of rows: "
-                                   f"{A_ub.shape[0]} vs {b_ub.shape[0]}")
+                                   f"{A_ub.shape[0]} vs {b_ub.shape[0]}.")
         n_vars = A_ub.shape[1]                         # number of variables
     if  A_eq is not None:
-        A_eq = np.asarray(A_eq, dtype=np.float64)
-        if A_eq.ndim == 1:
+        A_eq = _numeric(A_eq, "A_eq")
+        # a scalar or vector: one row
+        if A_eq.ndim < 2:
             A_eq = A_eq.reshape(1, -1)
-        b_eq = np.asarray(b_eq, dtype=np.float64).reshape(-1, 1)
+        b_eq = _numeric(b_eq, "b_eq").reshape(-1, 1)
         if np.any(np.isinf(b_eq)):                     # A_eq @ x = ±inf
             raise LPPinvInputError("b_eq must not contain inf or -inf.")
         if A_eq.shape[0] != b_eq.shape[0]:
             raise LPPinvInputError(f"A_eq and b_eq must have the same number "
                                    f"of rows: "
-                                   f"{A_eq.shape[0]} vs {b_eq.shape[0]}")
+                                   f"{A_eq.shape[0]} vs {b_eq.shape[0]}.")
         n_vars = A_eq.shape[1]                         # number of variables
 
     # (bounds), (b) Normalize the bounds, construct the right-hand side
     if  bounds is None:                                # normalize bounds
         bounds = (0 if non_negative else None, None)
-    if  isinstance(bounds, tuple) and len(bounds) == 2                         \
-        and all(v is None or isinstance(v, numbers.Real) for v in bounds):
-        bounds = [bounds] * n_vars                     # replicate (low, high)
-    elif   isinstance(bounds, sq):
+    if  isinstance(bounds, np.ndarray):                # e.g. (p, 2) array
+        bounds = bounds.tolist()
+
+    def pair(v):
+        # not a vector pair
+        if  isinstance(v, np.ndarray) and v.ndim != 1:
+            return False
+        return (isinstance(v, (sq, np.ndarray)) and
+                not isinstance(v, str) and len(v) == 2 and
+                all(s is None or isinstance(s, numbers.Real) for s in v))
+
+    if  pair(bounds):
+        bounds = [tuple(bounds)] * n_vars              # replicate (low, high)
+    elif   isinstance(bounds, sq) and not isinstance(bounds, str):
         bounds = list(bounds)
-        if len(bounds) > 1 and len(bounds) != n_vars:
+        if not all(pair(v) for v in bounds):
+            raise LPPinvInputError("Each bounds element must be a (low, "
+                                   "high) pair.")
+        if  not bounds or (len(bounds) != 1 and len(bounds) != n_vars):
             raise LPPinvInputError(f"Bounds length {len(bounds)} does not "
                                    f"match number of variables {n_vars}.")
         elif len(bounds) == 1:
             bounds = bounds * n_vars                   # replicate (low, high)
+    else:
+        raise LPPinvInputError("Each bounds element must be a (low, high) "
+                               "pair.")
     if non_negative and any((l is not None and l < 0) or
                             (h is not None and h < 0) for l, h in bounds):
         raise LPPinvInputError("Negative lower or upper bounds are not "
@@ -205,7 +346,7 @@ def lppinv(
         if A_ub.shape[1] != A_eq.shape[1]:
             raise LPPinvInputError(f"A_ub and A_eq must have the same number "
                                    f"of columns: "
-                                   f"{A_ub.shape[1]} vs {A_eq.shape[1]}")
+                                   f"{A_ub.shape[1]} vs {A_eq.shape[1]}.")
     C = np.empty((0, n_vars))
     S = np.empty((0, 0))
     if  A_ub is not None:
@@ -240,10 +381,12 @@ def lppinv(
                                   cond_tolerance=cond_tolerance, **kw)
 
     # (result) Replace out-of-bound values with `replace_value`
-    x        = result.x.reshape(-1, 1)
-    x_lb     = result.x_lb.reshape(-1, 1)
-    x_ub     = result.x_ub.reshape(-1, 1)
-    x[(x < x_lb - tolerance) | (x > x_ub + tolerance)] = replace_value
-    result.x = x.reshape(result.x.shape)
+    # None: no cell is replaced (as in pytmpinv), not NaN
+    if  replace_value is not None:
+        x        = result.x.reshape(-1, 1)
+        x_lb     = result.x_lb.reshape(-1, 1)
+        x_ub     = result.x_ub.reshape(-1, 1)
+        x[(x < x_lb - tolerance) | (x > x_ub + tolerance)] = replace_value
+        result.x = x.reshape(result.x.shape)
 
     return result

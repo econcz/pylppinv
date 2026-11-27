@@ -1,8 +1,8 @@
 # Linear Programming via Regularized Least Squares
 
-The **Linear Programming via Regularized Least Squares (LPPinv)** is a two-stage estimation method that reformulates linear programs as structured least-squares problems. Based on the [Convex Least Squares Programming (CLSP)](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") framework, LPPinv solves linear inequality, equality, and bound constraints by (1) constructing a canonical constraint system and computing a pseudoinverse projection, enforcing the bounds on the variables and the signs of the inequality slacks by bounded-variable least squares, followed by (2) a convex-programming correction stage that selects, among the equally well-fitting solutions, the one closest to the pseudoinverse estimate under additional regularization (e.g., Lasso, Ridge, or Elastic Net).
+**Linear Programming via Regularized Least Squares (LPPinv)** is a two-step estimation method that reformulates linear programs as structured least-squares problems. Based on the [Convex Least Squares Programming (CLSP)](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") framework, LPPinv solves linear inequality, equality and bound constraints by (1) constructing a canonical constraint system and computing a pseudoinverse projection, enforcing the bounds on the variables and the signs of the inequality slacks by bounded-variable least squares, followed by (2) a convex-programming correction stage that selects, among the equally well-fitting solutions, the one closest to the pseudoinverse estimate in a Lasso, Ridge or Elastic Net sense.
 LPPinv is intended for **underdetermined**, **ill-posed** and **infeasible** linear problems, for which standard solvers fail or return no solution: if the constraints are feasible, LPPinv returns a feasible point (for the default α = 1, the one of minimum norm); if they are not, it returns the least-squares compromise between the constraint rows. Please note that the objective `c` is accepted for compatibility with `scipy.optimize.linprog` but is **not optimized** (see [Limitations](#limitations)).
-All calculations are performed in numpy.float64 precision. Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
+All calculations are performed in numpy.float64 precision. Changes between versions are listed in [CHANGELOG.md](https://github.com/econcz/pylppinv/blob/main/CHANGELOG.md).
 
 ## Contents
 
@@ -28,7 +28,7 @@ All calculations are performed in numpy.float64 precision. Changes between versi
 pip install pylppinv
 ```
 
-The package requires Python ≥ 3.11 (tested on Python 3.11, 3.12 and 3.13) and depends on numpy and [pyclsp](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") ≥ 5.0.0 (installed automatically, together with scipy, cvxpy and its solvers).
+The package requires Python ≥ 3.11 (tested on Python 3.11, 3.12 and 3.13) and depends on numpy and [pyclsp](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") ≥ 5.0.0 (installed automatically, together with scipy, cvxpy and its solvers); numpy ≥ 2.0 is the minimum of cvxpy 1.8.1. On macOS, the NumPy 2.0 and 2.1 wheels issue spurious *RuntimeWarning*s in ordinary matrix products (see the [pyclsp README](https://pypi.org/project/pyclsp/)); upgrade NumPy (2.4.6 and 2.5.5 do not issue them) if they appear.
 
 ## How LPPinv Works
 
@@ -55,7 +55,7 @@ Step 1 of CLSP computes the unbounded estimate zhat0 = `A`_k⁺`b` (`model.zhat0
 zhat ∈ argmin ‖b − A_k z‖₂   subject to   lb ≤ x ≤ ub,   s ≥ 0
 ```
 
-by bounded-variable least squares (Lawson–Hanson, Stark–Parker), verified by the full KKT conditions, with `scipy.optimize.lsq_linear(..., method="bvls")` as a fallback (`model.zhat`, `model.status["step1"]`). The smallest residual norm ρ = ‖`b` − `A`_k·zhat‖₂ (`model.rho`) is 0 if the constraints are feasible (within the numerical range of `A`) and positive otherwise, i.e., ρ measures the infeasibility of the constraint system. The variables at a bound are reported in `model.fixed` (over z, i.e., x followed by s). See the [pyclsp README](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") for the details of the algorithm.
+by bounded-variable least squares (Lawson–Hanson, Stark–Parker), verified by the full KKT conditions, with `scipy.optimize.lsq_linear(..., method="bvls")` as a fallback (`model.zhat`, `model.status["step1"]`). The smallest residual norm ρ = ‖`b` − `A`_k·zhat‖₂ (`model.rho`) is 0 if the constraints are feasible (within the numerical range of `A`) and positive otherwise, i.e. ρ measures the infeasibility of the constraint system. The variables at a bound are reported in `model.fixed` (over z, i.e. x followed by s). See the [pyclsp README](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") for the details of the algorithm.
 
 ### Step 2: Convex Correction
 
@@ -65,7 +65,7 @@ If `final=True` (the default), Step 2 of CLSP keeps the fitted vector w* = `A`_k
 z* = argmin (1 − α)‖z − zhat0‖₁ + α‖z − zhat0‖₂²   subject to   A_k z = w*,   lb ≤ x ≤ ub,   s ≥ 0
 ```
 
-All α attain the same residual ρ; α only selects among the equally well-fitting solutions. For α = 1 (Ridge, the default), z* is the minimum-norm point (x, s), i.e., the point with the smallest ‖x‖² + ‖s‖² among all bounded least-squares solutions: for feasible constraints, the feasible point of minimum norm. For α = 0 (Lasso) and 0 < α < 1 (Elastic Net), z* minimizes the L1 or mixed distance to zhat0. The solution is verified (`model.status["final"]`); if the solver fails, z = zhat is returned with a *RuntimeWarning*.
+All α attain the same residual ρ; α only selects among the equally well-fitting solutions. For α = 1 (Ridge, the default), z* is the minimum-norm point (x, s), i.e. the point with the smallest ‖x‖² + ‖s‖² among all bounded least-squares solutions: for feasible constraints, the feasible point of minimum norm. For α = 0 (Lasso) and 0 < α < 1 (Elastic Net), z* minimizes the L1 or mixed distance to zhat0. The solution is verified (`model.status["final"]`); if the solver fails, z = zhat is returned with a *RuntimeWarning*.
 
 ## Quick Example
 
@@ -288,10 +288,10 @@ except Exception as e:
 Output:
 
 ```text
-alpha = 0.0: rho = 0.4082, residual = 0.4082, solver = ECOS, final = optimal
-[[0.     0.5421 0.6245]
- [0.412  2.273  7.4817]
- [0.4214 7.0183 2.727 ]]
+alpha = 0.0: rho = 0.4082, residual = 0.4082, solver = CLARABEL, final = optimal
+[[0.     0.5393 0.6274]
+ [0.4121 2.2743 7.4803]
+ [0.4213 7.0197 2.7257]]
 alpha = 0.5: rho = 0.4082, residual = 0.4082, solver = CLARABEL, final = optimal
 [[0.     0.4167 0.75  ]
  [0.4167 2.3333 7.4167]
@@ -347,8 +347,8 @@ final       : optimal
 solver      : OSQP
 retry       : None
 polish      : True
-tol_v       : 0.0008640490391084263
-kkt_error   : 1.3615129212596414e-14
+tol_v       : 0.00018571126132855566
+kkt_error   : 1.7967453080715304e-14
 scale       : False
 bound_error : 0.0
 eq_error    : 2.8108601893111292e-15
@@ -392,7 +392,7 @@ Goodness of Fit:
     failures: 0.000000
 ```
 
-`status` reports the outcome of the bounded first step (`"step1"`), the source of w* (`"rho"`), the outcome and solver of the second step (`"final"`, `"solver"`, `"retry"`, `"polish"`), the verification tolerance (`"tol_v"`) and the achieved errors (`"kkt_error"`, `"bound_error"`, `"eq_error"`); it is the reliable way to check a fit programmatically. Since A_ub @ x ≥ 0 for x ≥ 0, the first row (≤ −1) cannot be met; it is violated in least squares, while the other rows are traded off against it, and ρ > 0. The bootstrap t-test compares the observed NRMSE with the mean of NRMSE values from resampled residuals; see the pyclsp README for its interpretation.
+`status` reports the outcome of the bounded first step (`"step1"`), the source of w* (`"rho"`), the outcome and solver of the second step (`"final"`, `"solver"`, `"retry"`, `"polish"`), the bound tolerance of the verification (`"tol_v"`; the equality rows are verified against sqrt(`tolerance`)·f, see the pyclsp README) and the achieved errors (`"kkt_error"`, `"bound_error"`, `"eq_error"`); it is the reliable way to check a fit programmatically. Since A_ub @ x ≥ 0 for x ≥ 0, the first row (≤ −1) cannot be met; it is violated in least squares, while the other rows are traded off against it, and ρ > 0. The bootstrap t-test compares the observed NRMSE with the mean of NRMSE values from resampled residuals; see the pyclsp README for its interpretation.
 
 ## User Reference
 
@@ -425,13 +425,13 @@ Right-hand side vector for equality constraints. ±inf raises an *LPPinvInputErr
 If *True*, a missing (*None*) lower bound is replaced by 0, and negative bounds raise an *LPPinvInputError*. If *False*, no default nonnegativity is applied.
 
 `bounds` : *sequence* of *(low, high)*, optional<br>
-Bounds on variables, passed to CLSP as `bounds` and enforced exactly in both steps (bounded-variable least squares in Step 1, constraints in Step 2). If a single tuple *(low, high)* is given, it is applied to all variables; a list (or tuple) of *(low, high)* pairs gives one pair per variable (or a single pair). *None* (or ±*np.inf*) denotes an unbounded side; low = high fixes a variable; low ≤ high is required. If *None*, defaults to *(0, None)* for each variable (non-negativity) or, with `non_negative=False`, to no bounds.
+Bounds on variables, passed to CLSP as `bounds` and enforced exactly in both steps (bounded-variable least squares in Step 1, constraints in Step 2). If a single pair *(low, high)* is given (a tuple, a list or a 1-D array of two scalars or *None*), it is applied to all variables; a list (or tuple) of *(low, high)* pairs or an array of shape (p, 2) gives one pair per variable (or a single pair). Empty sequences (`[]`, `()` or an empty array) are rejected with an *LPPinvInputError*, even with `non_negative=False`; use *None* for default bounds. Each pair must contain two real scalars or *None* (a *bool* counts as 0 or 1). Malformed pairs, including zero-dimensional or nested matrix elements and nonnumeric endpoints, raise an *LPPinvInputError* ("Each bounds element must be a (low, high) pair."). *None* (or ±*np.inf*) denotes an unbounded side; low = high fixes a variable; low ≤ high is required. If *None*, defaults to *(0, None)* for each variable (non-negativity) or, with `non_negative=False`, to no bounds.
 
 `replace_value` : *float* or *None*, default = *np.nan*<br>
-Final replacement value for any cell in the returned CLSP.x that violates the specified bounds by more than the given tolerance. Since version 5.0.0, the bounds are enforced exactly by CLSP, so this is only a safeguard (`model.status["bound_error"]` reports the largest bound violation, 0 in practice).
+Final replacement value for any cell in the returned CLSP.x that violates the specified bounds by more than the given tolerance. Since version 5.0.0, the bounds are enforced exactly by CLSP, so this is only a safeguard (`model.status["bound_error"]` reports the largest bound violation, 0 in practice). If *None*, no cell is replaced (as in pytmpinv).
 
 `tolerance` : *float*, default = *square root of machine epsilon*<br>
-Tolerance of CLSP (passed as `tolerance`: the bound and KKT tolerances of the bounded first step and the verification tolerance of the second step, tol_v = sqrt(`tolerance`) · max(1, ‖`b`‖₂)) and of the bounds in `replace_value`.
+Tolerance of CLSP (passed as `tolerance`: the bound and KKT tolerances of the bounded first step and the bound tolerance of the second-step verification, tol_v = sqrt(`tolerance`) · s_u, where s_u = ‖zhat‖_∞ (else ‖zhat0‖_∞) is the scale of the unknowns) and of the bounds in `replace_value`. *None* is the default (it raised a *TypeError* in the bound check of `replace_value`).
 
 `cond_tolerance` : *float* or *None*, default = *None*<br>
 Singular-value cutoff for the custom condition number function. If *None*, the implementation uses an internal relative cutoff of `1e-14`.
@@ -461,14 +461,14 @@ If *True*, the second step is solved: z minimizes a weighted L1/L2 norm around t
     Regularization parameter (weight) in the final convex program, a single value in [0, 1]:<br>
     - `α = 0`: Lasso (L1 norm)<br>
     - `α = 1`: Tikhonov Regularization/Ridge (L2 norm)<br>
-    - `0 < α < 1`: Elastic Net<br>
+    - `0 < α < 1`: Elastic Net, whose effect depends on the units of x (see the limitations of pyclsp)<br>
     If *None*, α = 1: the solution is then unique and, for `Z` = I, the minimum-norm point (x, s) among the bounded least-squares solutions. A *list*, *tuple* or *np.ndarray* raises an *LPPinvInputError* (the selection by NRMSE was removed in version 5.0.0, since all α attain the same residual); NaN, inf, non-numeric and out-of-range values raise a *CLSPError*.
 
 `scale` : *bool*, default = *False*<br>
 If *True*, the columns of `A`·`Z` are equilibrated in both steps (the minimum-norm selection is then made in the scaled variables). Requires a diagonal (0/1) `Z`.
 
 `solver`, other keyword arguments : optional<br>
-CVXPY solver (default: ECOS for α = 0, OSQP for α = 1 with a CLARABEL retry, CLARABEL for 0 < α < 1) and solver options for the second step.
+CVXPY solver (default: CLARABEL for α < 1, OSQP for α = 1 with a CLARABEL retry) and solver options for the second step.
 
 The keyword arguments `problem`, `C`, `S`, `M` and `b` are ignored, since LPPinv builds the canonical form itself.
 
@@ -495,7 +495,7 @@ bounds on x as applied (-inf/inf if unbounded), as passed to CLSP, and the sign 
 smallest residual norm ‖`b` − w*‖₂ under the bounds (0 for feasible constraints; *None* if `final` is *False*) and residual norm ‖`b` − `A``z`‖₂ of the returned z.
 
 `model.status`        : *dict*<br>
-statuses of the last solve: `"step1"`, `"rho"`, `"final"`, `"solver"`, `"retry"`, `"tol_v"`, `"kkt_error"`, `"bound_error"`, `"eq_error"`, `"scale"` (Example 5).
+statuses of the last solve: `"step1"`, `"rho"`, `"final"`, `"solver"`, `"retry"`, `"polish"`, `"tol_v"`, `"kkt_error"`, `"bound_error"`, `"eq_error"`, `"scale"` (Example 5).
 
 `model.fixed`, `model.fixed_at`, `model.rank`, `model.sv_discarded` : *np.ndarray*, *int*<br>
 components of z at a bound at the end of the first step and the pass of fixing, effective rank of `A`·`Z`, and discarded singular values.
@@ -509,11 +509,11 @@ NRMSE of the constraint rows and heuristic condition-weighted sensitivity bands 
 The methods `model.summary()`, `model.corr()` (row-deletion diagnostics of the constraint rows) and `model.ttest()` are available. `model.cv_alpha()` is not informative for LPPinv, since it holds out model rows, which LPPinv does not have; it returns α = 1 with a *RuntimeWarning*.
 
 **Errors:**<br>
-An *LPPinvInputError* (`lppinv.lppinv.LPPinvInputError`) is raised if no complete constraint set (`A_ub`, `b_ub`) or (`A_eq`, `b_eq`) is given; if a matrix and its right-hand side have different numbers of rows, or `A_ub` and `A_eq` different numbers of columns; if the number of bounds is neither 1 nor the number of variables; for negative bounds with `non_negative=True`; for `b_ub` = −inf or an infinite `b_eq`; if no row with a finite right-hand side remains; and for a list, tuple or array of α. Errors detected by pyclsp (e.g., low > high in `bounds`, NaN entries, an invalid scalar α or `Z`) raise a *CLSPError* (`clsp.errors.CLSPError`).
+An *LPPinvInputError* (`lppinv.lppinv.LPPinvInputError`) is raised if no complete constraint set (`A_ub`, `b_ub`) or (`A_eq`, `b_eq`) is given; if a matrix and its right-hand side have different numbers of rows, or `A_ub` and `A_eq` different numbers of columns; if a `bounds` element is not a (low, high) pair, or the number of bounds is neither 1 nor the number of variables; for negative bounds with `non_negative=True`; for `b_ub` = −inf or an infinite `b_eq`; if no row with a finite right-hand side remains; for a list, tuple or array of α; for masked entries of an *np.ma* array in `A_ub`, `b_ub`, `A_eq` or `b_eq` ("… must not contain masked (missing) values."; `np.asarray()` would use their hidden values, and a masked 99 in `b_eq` gave x = (99, 2)); and for dates or times (*datetime64*, *timedelta64*; "… must be numeric, not a date or time (convert it to numbers explicitly)."), which would become their days or seconds since 1970; masked entries and dates are found also inside lists, tuples and object arrays (`b_eq=[np.ma.array(…)]` and an object array of dates bypassed the check of the outer object); for a list or object array that contains itself ("… must not contain itself (a cyclic list or array)."; it was walked forever, while a row repeated without a cycle is accepted); and for a conversion method of an input (e.g. `__array__`) that raises an exception ("… could not be converted to a numeric array (…)."; the exception is the `__cause__`, and its *RuntimeError* was raised before). Errors detected by pyclsp (e.g. low > high in `bounds`, NaN entries, an invalid scalar α or `Z`, or a `solver` that is not one string: "solver must be None or the name of a CVXPY solver (a string).") raise a *CLSPError* (`clsp.errors.CLSPError`).
 
 ## Warnings and Troubleshooting
 
-LPPinv issues no warnings of its own: the *RuntimeWarning*s of a fit come from pyclsp, i.e., from a bounded first step that did not converge (scipy's BVLS is then used, `status["step1"]` = *'bvls fallback'*, or the last feasible point is kept) or from a second step that fell back to `zhat` (`status["final"]` = *'fallback: <reason>'*). See the section *Warnings and Troubleshooting* of the [pyclsp README](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") for their meaning and remedies (e.g., `scale=True` for columns of very different magnitude, another `solver`, a larger `iteration_limit` or `rcond`). The reliable way to check a fit programmatically is `model.status` (Example 5); `warnings.simplefilter("error", RuntimeWarning)` turns the warnings into exceptions.
+LPPinv issues no warnings of its own: the *RuntimeWarning*s of a fit come from pyclsp, i.e. from a bounded first step that did not converge (scipy's BVLS is then used, `status["step1"]` = *'bvls fallback'*, or the last feasible point is kept) or from a second step that fell back to `zhat` (`status["final"]` = *'fallback: \<reason\>'*). See the section *Warnings and Troubleshooting* of the [pyclsp README](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") for their meaning and remedies (e.g. `scale=True` for columns of very different magnitude, another `solver`, a larger `iteration_limit` or `rcond`). The reliable way to check a fit programmatically is `model.status` (Example 5); `warnings.simplefilter("error", RuntimeWarning)` turns the warnings into exceptions.
 
 ## Limitations
 
@@ -521,22 +521,23 @@ LPPinv issues no warnings of its own: the *RuntimeWarning*s of a fit come from p
 - **Soft constraint rows.** The inequality and equality rows are least-squares rows: for infeasible constraints, they are traded off against each other and are not met exactly (Example 2); a hard-constraint mode is not implemented in pyclsp. Only the bounds on x and the signs of the slacks are enforced exactly. A large row weight approximates a hard row at the cost of a larger κ(`A`).
 - **The norm includes the slacks.** The minimum-norm selection of Step 2 (α = 1) minimizes ‖x‖² + ‖s‖², not ‖x‖² alone, so the result depends on how the inequality rows are scaled (with `scale=True`, it is made in the scaled variables).
 - **Numerical range.** All steps use `A`_k, so a singular value below the cutoff `rcond` is treated as an exact zero, and ρ is the smallest residual only within the numerical range of `A`.
-- **Accuracy of Step 2.** The second step is verified to the tolerance tol_v = sqrt(`tolerance`) · max(1, ‖`b`‖₂) (feasibility, not optimality); values near an active bound may differ from the exact minimizer of Step 2 by a small multiple of the solver tolerance.
+- **Accuracy of Step 2.** The second step is verified to the tolerance tol_v = sqrt(`tolerance`) · s_u (feasibility, not optimality); values near an active bound may differ from the exact minimizer of Step 2 by a small multiple of the solver tolerance.
 - **No model rows.** LPPinv has no model rows, so `r` > 1, `nrmse_partial`, `r2_partial`, `ttest(partial=True)` and `cv_alpha()` have no effect or are not informative.
 - **Dense linear algebra.** All matrices are dense, every solve computes an SVD of the (i + j) × (p + i) canonical matrix and passes it to CVXPY, so time and memory grow quickly with the number of variables (see the pyclsp README for indicative timings).
 
 ## What's New in 5.0.0
 
-Version 5.0.0 adapts LPPinv to pyclsp 5.0.0; the full list of changes is in [CHANGELOG.md](CHANGELOG.md).
+Version 5.0.0 adapts LPPinv to pyclsp 5.0.0; the full list of changes is in [CHANGELOG.md](https://github.com/econcz/pylppinv/blob/main/CHANGELOG.md).
 
 - Bounds and non-negativity are passed to pyclsp as native `bounds` and enforced exactly in both steps, instead of additional bound rows with free slacks and a replacement of out-of-bound values by `replace_value` (now only a safeguard).
 - The slacks of the inequality rows are signed (`slack_sign=True`, new parameter), so that `A_ub` @ x ≤ `b_ub` is a one-sided restriction.
 - The canonical matrix contains only the rows of `A_ub` and `A_eq`; ρ, `residual` and `status` of pyclsp report the infeasibility of the constraints and the outcome of both steps.
 - `alpha` is a single value in [0, 1] (*None* = 1); the pyclsp options `rcond`, `iteration_limit`, `final`, `scale` and `solver` are passed through.
 - Only rows with `b_ub` = +inf are dropped as restrictions without effect; `b_ub` = −inf and an infinite `b_eq` raise an *LPPinvInputError* instead of disappearing.
+- Empty bounds cannot disable non-negativity; malformed nested NumPy arrays and nonnumeric bound endpoints raise an *LPPinvInputError*. Regression tests cover these cases, the supported bound formats, the fitted values and the resulting lower and upper bounds.
 - A test suite, CI workflows, the full MIT license text and a changelog; Python ≥ 3.11.
 
-**Breaking changes:** Python ≥ 3.11 and pyclsp ≥ 5.0.0; different estimates (native bounds, signed slacks, no bound rows; `A`, `b`, `y` and the diagnostics refer to the constraint rows only); α lists raise an *LPPinvInputError*; NaN right-hand sides raise a *CLSPError* and `b_ub` = −inf or an infinite `b_eq` an *LPPinvInputError* instead of being dropped; `slack_sign` is a new positional parameter after `cond_tolerance`. See [CHANGELOG.md](CHANGELOG.md).
+**Breaking changes:** Python ≥ 3.11, numpy ≥ 2.0 and pyclsp ≥ 5.0.0; different estimates (native bounds, signed slacks, no bound rows; `A`, `b`, `y` and the diagnostics refer to the constraint rows only); α lists raise an *LPPinvInputError*; NaN right-hand sides raise a *CLSPError* and `b_ub` = −inf or an infinite `b_eq` an *LPPinvInputError* instead of being dropped; `slack_sign` is a new positional parameter after `cond_tolerance`. See [CHANGELOG.md](https://github.com/econcz/pylppinv/blob/main/CHANGELOG.md).
 
 ## Citing
 
@@ -577,4 +578,4 @@ Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular Two-Step Conve
 
 ## License
 
-MIT License — see the [LICENSE](LICENSE) file.
+MIT License — see the [LICENSE](https://github.com/econcz/pylppinv/blob/main/LICENSE) file.
