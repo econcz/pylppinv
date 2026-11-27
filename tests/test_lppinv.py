@@ -18,9 +18,9 @@ from   scipy.optimize import lsq_linear
 
 ROOT      = Path(__file__).resolve().parents[1]
 INSTALLED = os.environ.get("LPPINV_TEST_INSTALLED") == "1"
-if os.environ.get("CLSP_SRC"):                       # pyclsp source tree
+if os.environ.get("CLSP_SRC"):                         # pyclsp source tree
     sys.path.insert(0, os.environ["CLSP_SRC"])
-if not INSTALLED:                                    # test the repo copy
+if not INSTALLED:                                      # test the repo copy
     sys.path.insert(0, str(ROOT))
 import clsp                                          # noqa: E402
 import lppinv         as pkg                         # noqa: E402
@@ -28,8 +28,8 @@ from   lppinv         import lppinv                  # noqa: E402
 from   lppinv.lppinv  import LPPinvInputError        # noqa: E402
 from   clsp.errors    import CLSPError               # noqa: E402
 
-TOL      = 1e-8                                      # numerical tolerance
-A_UB     = np.array([[1.0, 1.0], [1.0, -1.0]])       # small LP
+TOL      = 1e-8                                        # numerical tolerance
+A_UB     = np.array([[1.0, 1.0], [1.0, -1.0]])         # small LP
 B_UB     = np.array([4.0, 1.0])
 A_EQ     = np.array([[1.0, 2.0]])
 B_EQ     = np.array([5.0])
@@ -76,7 +76,7 @@ def _random_lp(seed, n=8, n_ub=4, n_eq=3, feasible=True):
     x0   = rng.uniform(0.0, 2.0, n)
     b_ub = A_ub @ x0 + rng.uniform(0.0, 1.0, n_ub)
     b_eq = A_eq @ x0
-    if not feasible:                                 # A_ub·x ≥ 0 > b_ub
+    if not feasible:                                   # A_ub·x ≥ 0 > b_ub
         A_ub = np.abs(A_ub)
         b_ub = -rng.uniform(0.5, 1.5, n_ub)
     return A_ub, b_ub, A_eq, b_eq
@@ -140,10 +140,10 @@ def test_objective_not_used():
 
 # 3. Infeasible or inconsistent constraints: soft rows
 def test_infeasible_soft_rows():
-    c   = lppinv(A_ub=[[1.0, 1.0]], b_ub=[1.0],      # x1 + x2 ≤ 1
-                 A_eq=[[1.0, 1.0]], b_eq=[3.0])      # x1 + x2 = 3
+    c   = lppinv(A_ub=[[1.0, 1.0]], b_ub=[1.0],        # x1 + x2 ≤ 1
+                 A_eq=[[1.0, 1.0]], b_eq=[3.0])        # x1 + x2 = 3
     assert c.status["step1"] == "converged"
-    assert abs(c.rho - np.sqrt(2.0)) < TOL           # rows traded off
+    assert abs(c.rho - np.sqrt(2.0)) < TOL             # rows traded off
     assert abs(c.residual - c.rho) < 1e-6
     assert abs(c.x.sum() - 2.0) < 1e-6 and abs(c.y[0, 0]) < 1e-6
     assert np.all(c.x >= -TOL)
@@ -197,7 +197,7 @@ def test_bounds_forms():
     ref = _lp(bounds=[(0, 3), (0, 3)]).z
     for bounds in [(0, 3), [(0, 3)], ((0, 3), (0, 3)), [(None, 3)] * 2]:
         assert _close(_lp(bounds=bounds).z, ref, 0.0), bounds
-    c   = _lp(bounds=[(None, 3), (1, None)])         # None lower: 0
+    c   = _lp(bounds=[(None, 3), (1, None)])           # None lower: 0
     assert _close(c.x_lb, [0.0, 1.0], 0.0) and _close(c.x_ub, [3.0, np.inf])
     c   = _lp(bounds=(None, None), non_negative=False)
     assert np.all(np.isinf(c.x_lb)) and np.all(np.isinf(c.x_ub))
@@ -206,15 +206,39 @@ def test_bounds_forms():
     _raises(CLSPError, lambda: _lp(bounds=(2, 1)), "lo ≤ hi")
 
 def test_fixed_variable_and_replace_value():
-    c = _lp(bounds=[(1, 1), (0, None)])              # x1 = 1
+    c = _lp(bounds=[(1, 1), (0, None)])                # x1 = 1
     assert c.x[0, 0] == 1.0 and bool(c.fixed[0])
-    assert not np.any(np.isnan(c.x))                 # nothing replaced
+    assert not np.any(np.isnan(c.x))                   # nothing replaced
+
+def test_replace_value_none_keeps_estimates():
+    # (lppinv.lppinv is the function)
+    mod  = sys.modules["lppinv.lppinv"]
+    real = mod.CLSP
+    class Violated(real):                              # a violated bound
+        def __init__(self):
+            super().__init__()
+            solve = self.solve
+            def bad(*args, **kwargs):
+                fit = solve(*args, **kwargs)
+                fit.x = fit.x.copy()
+                fit.x[0, 0] = -1.0
+                return fit
+            self.solve = bad
+    mod.CLSP = Violated
+    try:
+        x0 = _lp().x                                   # default: NaN
+        assert np.isnan(x0[0, 0]) and not np.any(np.isnan(x0[1:]))
+        assert _lp(replace_value=-99).x[0, 0] == -99.0
+        c  = _lp(replace_value=None)                   # None: kept, not NaN
+        assert c.x[0, 0] == -1.0 and _close(c.x[1:], x0[1:], 0.0)
+    finally:
+        mod.CLSP = real
 
 def test_slack_sign_false_free_slacks():
     c = lppinv(A_ub=[[1.0, 1.0]], b_ub=[1.0], A_eq=[[1.0, 1.0]], b_eq=[3.0],
                slack_sign=False)
     assert c.slack_sign is False
-    assert c.y[0, 0] < -1.0                          # ≤ row absorbed
+    assert c.y[0, 0] < -1.0                            # ≤ row absorbed
     assert c.rho < TOL and abs(c.x.sum() - 3.0) < 1e-6
 
 # 6. alpha: a single value in [0, 1]
@@ -243,7 +267,7 @@ def test_step1_matches_scipy_bvls():
         z, rho = _bvls(A, b, lb, ub)
         assert c.status["step1"] == "converged", c.status
         assert abs(np.linalg.norm(b - A @ c.zhat.ravel()) - rho) < 1e-8
-        assert _close(A @ c.zhat.ravel(),            # unique fit
+        assert _close(A @ c.zhat.ravel(),              # unique fit
                       A @ z, 1e-6)
         assert np.all(c.zhat.ravel() >= lb - TOL)
         assert np.all(c.zhat.ravel() <= ub + TOL)
@@ -260,9 +284,9 @@ def test_passthrough_options():
     c = _lp(solver="CLARABEL", bounds=(0, 1))
     assert c.status["solver"] == "CLARABEL"
     c = _lp(alpha=0.0, bounds=(0, 1))
-    assert c.status["solver"] == "ECOS" and c.alpha == 0.0
+    assert c.status["solver"] == "CLARABEL" and c.alpha == 0.0
     c = _lp(C=np.eye(2), S=None, M=np.eye(2), b=np.ones(2), problem="ap")
-    assert _close(c.z, _lp().z, 0.0)                 # ignored
+    assert _close(c.z, _lp().z, 0.0)                   # ignored
 
 # 9. Rows with an infinite right-hand side and input errors
 def test_infinite_rows_dropped():
@@ -301,6 +325,161 @@ def test_no_warnings_on_regular_problems():
         for seed in range(3):
             A_ub, b_ub, A_eq, b_eq = _random_lp(seed, feasible=seed != 1)
             lppinv(A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq)
+
+def test_bounds_pairs():
+    # a pair as a tuple, list or 1-D array; pairs as a list or (p, 2) array
+    ref = lppinv(A_ub=[[1.0, 1.0]], b_ub=[1.0], bounds=(0, 1))
+    for bd in ([0, 1], np.array([0, 1]), [(0, 1), (0, 1)],
+               np.array([[0, 1], [0, 1]])):
+        c = lppinv(A_ub=[[1.0, 1.0]], b_ub=[1.0], bounds=bd)
+        assert _close(c.z, ref.z, 0.0), f"{bd!r}"
+    for bd in ([(0, 1), 5], 5, "ab", [(0, 1, 2)]):
+        _raises(LPPinvInputError, lambda: lppinv(A_ub=[[1.0, 1.0]],
+                                                 b_ub=[1.0], bounds=bd),
+                "(low, high) pair")
+
+def test_empty_bounds_are_rejected():
+    # empty bounds must not turn a non-negative fit into x = -1
+    for non_negative in (True, False):
+        for bd in ([], (), np.array([]), np.empty((0, 2))):
+            _raises(LPPinvInputError,
+                    lambda: lppinv(A_eq=[[1.0]], b_eq=[-1.0], bounds=bd,
+                                   non_negative=non_negative),
+                    "Bounds length")
+    assert _close(lppinv(A_eq=[[1.0]], b_eq=[-1.0]).x, [[0.0]], TOL)
+    free = lppinv(A_eq=[[1.0]], b_eq=[-1.0], non_negative=False)
+    assert _close(free.x, [[-1.0]], TOL)
+
+def test_malformed_nested_bounds_raise_input_error():
+    for bd in ([np.array(0), np.array(1)], [np.array([[0, 1]])],
+               [np.zeros((2, 2))], [("zero", 1)], [(0, 1j)],
+               [(np.array([0, 1]), 2)]):
+        _raises(LPPinvInputError,
+                lambda: lppinv(A_eq=np.eye(2), b_eq=[-2, 3], bounds=bd),
+                "(low, high) pair")
+
+def test_supported_bounds_preserve_constraints():
+    for bd in ((0, 2), [0, 2], np.array([0, 2]), [(0, 2)],
+               [np.array([0, 2])], np.array([[0, 2]]),
+               [(None, 2)], np.array([[None, 2]], dtype=object)):
+        fit = lppinv(A_eq=np.eye(2), b_eq=[-2, 3], bounds=bd)
+        assert _close(fit.x.ravel(), [0, 2], TOL)
+        assert _close(fit.x_lb, [0, 0], 0)
+        assert _close(fit.x_ub, [2, 2], 0)
+    for bd in ([(0, 1), (1, 2)], ((0, 1), (1, 2)),
+               [np.array([0, 1]), np.array([1, 2])],
+               np.array([[0, 1], [1, 2]])):
+        fit = lppinv(A_eq=np.eye(2), b_eq=[-2, 3], bounds=bd)
+        assert _close(fit.x.ravel(), [0, 2], TOL)
+        assert _close(fit.x_lb, [0, 1], 0)
+        assert _close(fit.x_ub, [1, 2], 0)
+
+def test_homogeneous_rescaling():
+    # s·x1 - s·x2 = 0 with 1 ≤ x1 ≤ 2, 0 ≤ x2 ≤ 2: x = (1, 1) for every
+    # α and s ≠ 0 (through pyclsp, small s returned (1, 0) as 'optimal')
+    for s in (1.0, 1e-8, 1e-10, 1e-14):
+        for a in (0.0, 0.5, 1.0):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", RuntimeWarning)
+                fit = lppinv(A_eq=[[s, -s]], b_eq=[0.0],
+                             bounds=[(1, 2), (0, 2)], alpha=a)
+            assert _close(fit.x.ravel(), [1, 1], 1e-6), f"{s} {a}"
+    # through pyclsp, constraints in large units (s = 1e9) returned
+    # (-0.3, -0.3, 0.9) with a RuntimeWarning instead of (-0.3, -0.3, -0.3)
+    A = np.array([[2.0, 2.0, 1.0], [-1.0, -1.0, 0.0]])
+    for s in (1.0, 1e9, 1e12):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            fit = lppinv(A_eq=s * A, b_eq=s * np.array([-3.0, 2.0]),
+                         bounds=(-0.3, 0.9), non_negative=False)
+        assert _close(fit.x.ravel(), [-0.3, -0.3, -0.3], 1e-12), f"{s}"
+
+def test_malformed_constraint_arrays():
+    # non-numeric or ragged constraint arrays raised numpy's ValueError
+    _raises(LPPinvInputError, lambda: lppinv(A_ub="ab", b_ub=[1]),
+            "A_ub must be a numeric array")
+    _raises(LPPinvInputError, lambda: lppinv(A_ub=[[1, 2], [1]],
+                                             b_ub=[1, 1]),
+            "A_ub must be a numeric array")
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=[[1, 2]], b_eq="x"),
+            "b_eq must be a numeric array")
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=np.ones((1, 2, 2)),
+                                             b_eq=[1]),
+            "A_eq must have at most 2 dimensions")
+    # a scalar A_ub or A_eq is one row with one variable (as in rlppinv);
+    # it raised an IndexError
+    assert _close(lppinv(A_eq=1.0, b_eq=[1.0]).x, [1.0])
+    # min-norm (x, s)
+    assert _close(lppinv(A_ub=1.0, b_ub=1.0).x, [0.5])
+    # malformed options raised numpy's ValueError (found in an external
+    # review)
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=[[1, 1]], b_eq=[1],
+                                             replace_value="bad"),
+            "replace_value must be None or a number")
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=[[1, 1]], b_eq=[1],
+                                             non_negative=np.array([1, 0])),
+            "non_negative must be True or False")
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=[[1, 1]], b_eq=[1],
+                                             slack_sign=None),
+            "slack_sign must be True or False")
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=[[1j, 1]], b_eq=[1]),
+            "A_eq must be real, not complex")          # was made real
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=np.eye(2), b_eq=[1, 2],
+                                             replace_value=10 ** 400),
+            "replace_value must be None or a number")  # OverflowError
+
+def test_tolerance_masked_and_dates():
+    # tolerance=None raised a TypeError in the bound check, a masked b_eq
+    # used its hidden value (x = (99, 2)), a date its days since 1970, and
+    # an array of solvers numpy's ValueError (found in an external review)
+    assert _close(lppinv(A_eq=np.eye(2), b_eq=[1, 2], tolerance=None).x,
+                  [1.0, 2.0])
+    _raises(LPPinvInputError,
+            lambda: lppinv(A_eq=np.eye(2),
+                           b_eq=np.ma.array([99.0, 2.0], mask=[1, 0])),
+            "b_eq must not contain masked (missing) values")
+    d = np.array(["2026-01-01", "2026-01-02"], dtype="datetime64[D]")
+    for kw in (dict(A_eq=np.eye(2), b_eq=d), dict(A_ub=np.eye(2), b_ub=d)):
+        _raises(LPPinvInputError, lambda: lppinv(**kw),
+                "must be numeric, not a date or time")
+    _raises(CLSPError,
+            lambda: lppinv(A_eq=np.eye(2), b_eq=[1, 2],
+                           solver=np.array(["OSQP", "CLARABEL"])),
+            "solver must be None or the name of a CVXPY solver")
+
+def test_nested_masks_dates_and_conversion():
+    # a masked b_eq or dates inside a list or an object array bypassed the
+    # check of the outer object (x = (99, 2), (20454, 20455)), and a failing
+    # __array__ raised its RuntimeError (found in an external review)
+    m = np.ma.array([99.0, 2.0], mask=[1, 0])
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=np.eye(2), b_eq=[m]),
+            "b_eq must not contain masked (missing) values")
+    d = np.datetime64("2026-01-01")
+    for kw in (dict(A_eq=np.eye(2), b_eq=np.array([d, d], dtype=object)),
+               dict(A_eq=[[d, 0], [0, d]], b_eq=[1, 2])):
+        _raises(LPPinvInputError, lambda: lppinv(**kw),
+                "must be numeric, not a date or time")
+    class Broken:
+        def __array__(self, *args, **kwargs):
+            raise RuntimeError("array conversion failed")
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=np.eye(2), b_eq=Broken()),
+            "b_eq could not be converted")
+
+def test_cyclic_inputs():
+    # a list or object array that contains itself was walked forever by the
+    # check of masks and dates (found in an external review); a row
+    # repeated without a cycle is still accepted
+    bad = []
+    bad.append(bad)
+    o   = np.empty(1, dtype=object)
+    o[0] = o
+    for kw in (dict(A_eq=np.eye(1), b_eq=o), dict(A_eq=np.eye(2), b_eq=bad),
+               dict(A_ub=[[1.0, 0.0], bad], b_ub=[1, 2])):
+        _raises(LPPinvInputError, lambda: lppinv(**kw),
+                "must not contain itself (a cyclic list or array)")
+    r   = [1.0, 1.0]
+    res = lppinv(A_eq=[r, [1.0, -1.0]], b_eq=[2.0, 0.0])
+    assert _close(res.x, [[1], [1]], 1e-8)
 
 # Plain-script runner
 if __name__ == "__main__":
