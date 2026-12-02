@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). Earlier versions are listed as published on PyPI, with their release dates; changes made between two releases are listed under the later one. Versions 0.3.0 to 0.4.2 were published under the name `lppinv`.
 
+
+## [5.0.1] – 2026-12-02
+
+Version 5.0.1 fixes the defects found in an external review of version 5.0.0.
+
+### Fixed
+
+- Documentation: the feasibility of the constraints is qualified by the numerical rank of `A` (new limitation "Numerical rank": a feasible but ill-conditioned system can be returned with ρ > 0 and the status *'optimal'*). Found in an external review.
+- Documentation: ρ = 0 refers to the system retained by the cutoff `rcond`; `fixed` is the final working set of Step 1 (a free variable can also end at a bound); an LP solver does not fail on an underdetermined problem but returns one of many optimal vertices. Found in an external review.
+- Requires pyclsp ≥ 5.0.1.
+
 ## [5.0.0] – 2026-11-23
 
 Version 5.0.0 adapts LPPinv to pyclsp 5.0.0. The preparation of version 5.0.0 — code changes, tests and documentation — was assisted by Claude (Anthropic), an AI assistant.
