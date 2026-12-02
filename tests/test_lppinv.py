@@ -1,5 +1,5 @@
 """
-Regression and acceptance tests for pylppinv 5.0.0.
+Regression and acceptance tests for pylppinv 5.0.1.
 
 The references are computed with numpy, scipy and cvxpy only. Runs under
 pytest or as a plain script: `python tests/test_lppinv.py`. With the
@@ -11,10 +11,10 @@ import os
 import sys
 import traceback
 import warnings
-from   pathlib        import Path
-import numpy          as np
-import cvxpy          as cp
-from   scipy.optimize import lsq_linear
+from pathlib import Path
+import numpy as np
+import cvxpy as cp
+from scipy.optimize import lsq_linear
 
 ROOT      = Path(__file__).resolve().parents[1]
 INSTALLED = os.environ.get("LPPINV_TEST_INSTALLED") == "1"
@@ -22,11 +22,11 @@ if os.environ.get("CLSP_SRC"):                         # pyclsp source tree
     sys.path.insert(0, os.environ["CLSP_SRC"])
 if not INSTALLED:                                      # test the repo copy
     sys.path.insert(0, str(ROOT))
-import clsp                                          # noqa: E402
-import lppinv         as pkg                         # noqa: E402
-from   lppinv         import lppinv                  # noqa: E402
-from   lppinv.lppinv  import LPPinvInputError        # noqa: E402
-from   clsp.errors    import CLSPError               # noqa: E402
+import clsp                                            # noqa: E402
+import lppinv as pkg                                   # noqa: E402
+from lppinv import lppinv                              # noqa: E402
+from lppinv.lppinv import LPPinvInputError             # noqa: E402
+from clsp.errors import CLSPError                      # noqa: E402
 
 TOL      = 1e-8                                        # numerical tolerance
 A_UB     = np.array([[1.0, 1.0], [1.0, -1.0]])         # small LP
@@ -101,7 +101,7 @@ def _close(a, b, tol=TOL):
 def test_imports_package_under_test():
     path = Path(pkg.__file__).resolve().parent
     assert (path == ROOT / "lppinv") != INSTALLED
-    assert pkg.__version__ == "5.0.0"
+    assert pkg.__version__ == "5.0.1"
     assert int(clsp.__version__.split(".")[0]) >= 5
 
 # 1. Canonical form: C = [A_ub; A_eq], S = [I; 0], bounds, slack_sign
@@ -122,8 +122,8 @@ def test_canonical_form_equality_only():
 def test_feasible_lp_min_norm_point():
     for seed in range(5):
         A_ub, b_ub, A_eq, b_eq = _random_lp(seed)
-        c      = lppinv(A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq)
-        x, s   = c.x.ravel(), c.y.ravel()
+        c    = lppinv(A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq)
+        x, s = c.x.ravel(), c.y.ravel()
         assert c.status["step1"] == "converged", c.status
         assert c.status["final"] in {"optimal", "optimal_inaccurate"}
         assert c.rho < TOL and c.residual < 1e-6
@@ -140,8 +140,8 @@ def test_objective_not_used():
 
 # 3. Infeasible or inconsistent constraints: soft rows
 def test_infeasible_soft_rows():
-    c   = lppinv(A_ub=[[1.0, 1.0]], b_ub=[1.0],        # x1 + x2 ≤ 1
-                 A_eq=[[1.0, 1.0]], b_eq=[3.0])        # x1 + x2 = 3
+    c = lppinv(A_ub=[[1.0, 1.0]], b_ub=[1.0],          # x1 + x2 ≤ 1
+               A_eq=[[1.0, 1.0]], b_eq=[3.0])          # x1 + x2 = 3
     assert c.status["step1"] == "converged"
     assert abs(c.rho - np.sqrt(2.0)) < TOL             # rows traded off
     assert abs(c.residual - c.rho) < 1e-6
@@ -171,10 +171,10 @@ def test_equality_only_unbounded_min_norm():
     assert c.rho < TOL and c.status["rho"] == "pinv"
 
 def test_equality_only_nonnegative():
-    rng  = np.random.default_rng(5)
-    A    = rng.standard_normal((3, 7))
-    b    = A @ rng.uniform(0.0, 1.0, 7)
-    c    = lppinv(A_eq=A, b_eq=b)
+    rng = np.random.default_rng(5)
+    A   = rng.standard_normal((3, 7))
+    b   = A @ rng.uniform(0.0, 1.0, 7)
+    c   = lppinv(A_eq=A, b_eq=b)
     assert np.all(c.x >= -TOL) and c.rho < TOL
     assert _close(c.x, _min_norm_feasible(A, b, np.zeros(7),
                                           np.full(7, np.inf)), 1e-5)
@@ -182,7 +182,7 @@ def test_equality_only_nonnegative():
 # 5. Bounds and slack signs
 def test_bounds_and_slack_signs_satisfied():
     for seed in range(10):
-        rng  = np.random.default_rng(100 + seed)
+        rng = np.random.default_rng(100 + seed)
         A_ub, b_ub, A_eq, b_eq = _random_lp(seed, feasible=seed % 2 == 0)
         lo   = -rng.uniform(0.0, 1.0, 8)
         hi   = rng.uniform(0.5, 2.0, 8)
@@ -197,9 +197,9 @@ def test_bounds_forms():
     ref = _lp(bounds=[(0, 3), (0, 3)]).z
     for bounds in [(0, 3), [(0, 3)], ((0, 3), (0, 3)), [(None, 3)] * 2]:
         assert _close(_lp(bounds=bounds).z, ref, 0.0), bounds
-    c   = _lp(bounds=[(None, 3), (1, None)])           # None lower: 0
+    c = _lp(bounds=[(None, 3), (1, None)])             # None lower: 0
     assert _close(c.x_lb, [0.0, 1.0], 0.0) and _close(c.x_ub, [3.0, np.inf])
-    c   = _lp(bounds=(None, None), non_negative=False)
+    c = _lp(bounds=(None, None), non_negative=False)
     assert np.all(np.isinf(c.x_lb)) and np.all(np.isinf(c.x_ub))
     _raises(LPPinvInputError, lambda: _lp(bounds=[(0, 1)] * 3), "Bounds")
     _raises(LPPinvInputError, lambda: _lp(bounds=(-1, 1)), "Negative")
@@ -211,7 +211,7 @@ def test_fixed_variable_and_replace_value():
     assert not np.any(np.isnan(c.x))                   # nothing replaced
 
 def test_replace_value_none_keeps_estimates():
-    # (lppinv.lppinv is the function)
+    # the module via sys.modules (lppinv.lppinv is the function)
     mod  = sys.modules["lppinv.lppinv"]
     real = mod.CLSP
     class Violated(real):                              # a violated bound
@@ -229,7 +229,7 @@ def test_replace_value_none_keeps_estimates():
         x0 = _lp().x                                   # default: NaN
         assert np.isnan(x0[0, 0]) and not np.any(np.isnan(x0[1:]))
         assert _lp(replace_value=-99).x[0, 0] == -99.0
-        c  = _lp(replace_value=None)                   # None: kept, not NaN
+        c = _lp(replace_value=None)                    # None: kept, not NaN
         assert c.x[0, 0] == -1.0 and _close(c.x[1:], x0[1:], 0.0)
     finally:
         mod.CLSP = real
@@ -256,7 +256,7 @@ def test_alpha_validation():
 # 7. Step 1 against scipy BVLS on the same canonical system
 def test_step1_matches_scipy_bvls():
     for seed in range(8):
-        rng    = np.random.default_rng(200 + seed)
+        rng = np.random.default_rng(200 + seed)
         A_ub, b_ub, A_eq, b_eq = _random_lp(seed, n=6, n_ub=5, n_eq=4,
                                             feasible=False)
         hi     = rng.uniform(0.5, 3.0, 6)
@@ -375,8 +375,9 @@ def test_supported_bounds_preserve_constraints():
         assert _close(fit.x_ub, [1, 2], 0)
 
 def test_homogeneous_rescaling():
-    # s·x1 - s·x2 = 0 with 1 ≤ x1 ≤ 2, 0 ≤ x2 ≤ 2: x = (1, 1) for every
-    # α and s ≠ 0 (through pyclsp, small s returned (1, 0) as 'optimal')
+    # s·x1 - s·x2 = 0 with 1 ≤ x1 ≤ 2 and 0 ≤ x2 ≤ 2: x = (1, 1) for
+    # every α and s ≠ 0 (through pyclsp, a small s returned (1, 0) as
+    # 'optimal')
     for s in (1.0, 1e-8, 1e-10, 1e-14):
         for a in (0.0, 0.5, 1.0):
             with warnings.catch_warnings():
@@ -426,7 +427,7 @@ def test_malformed_constraint_arrays():
             "A_eq must be real, not complex")          # was made real
     _raises(LPPinvInputError, lambda: lppinv(A_eq=np.eye(2), b_eq=[1, 2],
                                              replace_value=10 ** 400),
-            "replace_value must be None or a number")  # OverflowError
+            "replace_value must be None or a number")  # was an OverflowError
 
 def test_tolerance_masked_and_dates():
     # tolerance=None raised a TypeError in the bound check, a masked b_eq
@@ -471,7 +472,7 @@ def test_cyclic_inputs():
     # repeated without a cycle is still accepted
     bad = []
     bad.append(bad)
-    o   = np.empty(1, dtype=object)
+    o = np.empty(1, dtype=object)
     o[0] = o
     for kw in (dict(A_eq=np.eye(1), b_eq=o), dict(A_eq=np.eye(2), b_eq=bad),
                dict(A_ub=[[1.0, 0.0], bad], b_ub=[1, 2])):
