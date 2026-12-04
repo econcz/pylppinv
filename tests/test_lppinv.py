@@ -1,5 +1,5 @@
 """
-Regression and acceptance tests for pylppinv 5.0.1.
+Regression and acceptance tests for pylppinv 5.1.0.
 
 The references are computed with numpy, scipy and cvxpy only. Runs under
 pytest or as a plain script: `python tests/test_lppinv.py`. With the
@@ -101,7 +101,7 @@ def _close(a, b, tol=TOL):
 def test_imports_package_under_test():
     path = Path(pkg.__file__).resolve().parent
     assert (path == ROOT / "lppinv") != INSTALLED
-    assert pkg.__version__ == "5.0.1"
+    assert pkg.__version__ == "5.1.0"
     assert int(clsp.__version__.split(".")[0]) >= 5
 
 # 1. Canonical form: C = [A_ub; A_eq], S = [I; 0], bounds, slack_sign
@@ -428,6 +428,11 @@ def test_malformed_constraint_arrays():
     _raises(LPPinvInputError, lambda: lppinv(A_eq=np.eye(2), b_eq=[1, 2],
                                              replace_value=10 ** 400),
             "replace_value must be None or a number")  # was an OverflowError
+    # a bound of 10**400 raised an OverflowError in CLSP (found in an
+    # external review)
+    _raises(LPPinvInputError, lambda: lppinv(A_eq=[[1]], b_eq=[1],
+                                             bounds=[(0, 10 ** 400)]),
+            "bounds must be numbers within the float range")
 
 def test_tolerance_masked_and_dates():
     # tolerance=None raised a TypeError in the bound check, a masked b_eq

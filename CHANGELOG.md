@@ -3,6 +3,17 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). Earlier versions are listed as published on PyPI, with their release dates; changes made between two releases are listed under the later one. Versions 0.3.0 to 0.4.2 were published under the name `lppinv`.
 
 
+## [5.1.0] – 2026-12-04
+
+### Changed
+
+- Requires pyclsp ≥ 5.1.0 (componentwise tolerances, connected blocks, range-safe norms; see its changelog).
+- Documentation: the Lasso table (α = 0) of README Example 4 is one of many tables with the same, smallest L1 distance to the anchor (also attained by the Elastic Net and Ridge tables), and the solver returns one of them; the README now says so, and prints the table that pyclsp returns after its unreleased Step 2 changes, instead of suggesting that α = 0 selects a different fit. Found in an external review.
+
+### Fixed
+
+- A bound too large for a float (e.g. `bounds=[(0, 10**400)]`) raised an *OverflowError* in CLSP; it now raises an *LPPinvInputError* ("bounds must be numbers within the float range."). Found in an external review.
+
 ## [5.0.1] – 2026-12-02
 
 Version 5.0.1 fixes the defects found in an external review of version 5.0.0.
