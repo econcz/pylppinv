@@ -33,7 +33,7 @@ pip install pylppinv
 
 The package requires Python ≥ 3.11 (tested on Python 3.11, 3.12 and 3.13).
 
-- **Dependencies.** numpy and [pyclsp](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") ≥ 5.0.1 (installed automatically, together with scipy, cvxpy and its solvers); numpy ≥ 2.0 is the minimum of cvxpy 1.8.1.
+- **Dependencies.** numpy and [pyclsp](https://pypi.org/project/pyclsp/ "Convex Least Squares Programming") ≥ 5.1.0 (installed automatically, together with scipy, cvxpy and its solvers); numpy ≥ 2.0 is the minimum of cvxpy 1.8.1.
 - **NumPy on macOS.** The NumPy 2.0 and 2.1 wheels issue spurious *RuntimeWarning*s in ordinary matrix products (see the [pyclsp README](https://pypi.org/project/pyclsp/)); upgrade NumPy (2.4.6 and 2.5.5 do not issue them) if they appear.
 
 ## Quick Start
@@ -68,7 +68,7 @@ Output:
 linprog: x = [1.5 2.5]  c @ x = -6.5
 lppinv:  x = [2. 2.]  c @ x = -6.0
 slacks s = b_ub - A_ub @ x: [0. 1. 1.]
-rho = 1.9e-15  status: optimal
+rho = 2.0e-15  status: optimal
 ```
 
 `linprog` returns the optimum of the LP, the vertex (1.5, 2.5). LPPinv ignores `c` and returns the feasible point with the smallest ‖x‖² + ‖s‖², x = (2, 2): it lies on the first constraint (s₁ = 0) but is not a vertex, so it is a feasible, but not an optimal, solution of the LP.
@@ -207,9 +207,9 @@ Output:
 status: converged / optimal
 x hat: min = 0.0  max = 0.1252  zeros = 263 of 500
 slacks: min = 0.0
-rho = 1.9e-14  residual = 2.4e-14
-max(A_ub @ x - b_ub) = 3.8e-15
-max|A_eq @ x - b_eq| = 6.2e-15
+rho = 1.4e-14  residual = 1.4e-14
+max(A_ub @ x - b_ub) = 3.3e-15
+max|A_eq @ x - b_eq| = 3.9e-15
 ```
 
 The constraints are feasible (ρ ≈ 0 and, on the original rows, `residual` ≈ 0): the estimate satisfies `A_ub` @ x ≤ `b_ub` and `A_eq` @ x = `b_eq` up to rounding, with x ≥ 0 and s ≥ 0 enforced exactly; 263 of the 500 components of x are at their lower bound 0. Among the feasible points, Step 2 (α = 1) returns the one with the smallest ‖x‖² + ‖s‖².
@@ -331,9 +331,9 @@ Output:
 
 ```text
 alpha = 0.0: rho = 0.4082, residual = 0.4082, solver = CLARABEL, final = optimal
-[[0.     0.5393 0.6274]
- [0.4121 2.2743 7.4803]
- [0.4213 7.0197 2.7257]]
+[[0.     0.492  0.6747]
+ [0.4142 2.2969 7.4556]
+ [0.4191 7.0444 2.7031]]
 alpha = 0.5: rho = 0.4082, residual = 0.4082, solver = CLARABEL, final = optimal
 [[0.     0.4167 0.75  ]
  [0.4167 2.3333 7.4167]
@@ -348,7 +348,7 @@ LPPinvInputError: alpha must be a single value in [0, 1]; selection by NRMSE was
 
 The smallest achievable residual under x ≥ 0 and trace(X) ≤ 5 is ρ = 0.4082, attained for every α (`residual` = `rho`).
 
-- α only selects by the L1 and/or L2 distance to the unbounded anchor `zhat0`, which is why the Lasso solution (α = 0) differs from the others; for α = 0, several minimizers may exist, and the solver returns one of them.
+- α only selects by the L1 and/or L2 distance to the unbounded anchor `zhat0`. For α = 0, this problem has many minimizers with the same L1 distance (15.3889, which the Elastic Net and Ridge solutions also attain), and the solver returns one of them: the printed Lasso table is one possible solution and can differ between pyclsp versions, solvers and platforms, while ρ and the L1 distance do not.
 - A list of α values raises an *LPPinvInputError*.
 
 ### 5. Reading the Results
@@ -472,7 +472,7 @@ If *True*, a missing (*None*) lower bound is replaced by 0, and negative bounds 
 `bounds` : *sequence* of *(low, high)*, optional<br>
 Bounds on variables, passed to CLSP as `bounds` and enforced exactly in both steps (bounded-variable least squares in Step 1, constraints in Step 2). *None* (or ±*np.inf*) denotes an unbounded side; low = high fixes a variable; low ≤ high is required. If *None*, the bounds default to *(0, None)* for each variable (non-negativity) or, with `non_negative=False`, to no bounds.
 - **Forms.** A single pair *(low, high)* (a tuple, a list or a 1-D array of two scalars or *None*) is applied to all variables; a list (or tuple) of *(low, high)* pairs or an array of shape (p, 2) gives one pair per variable (or a single pair).
-- **Pairs.** Each pair must contain two real scalars or *None* (a *bool* counts as 0 or 1). Malformed pairs, including zero-dimensional or nested matrix elements and non-numeric endpoints, raise an *LPPinvInputError* ("Each bounds element must be a (low, high) pair.").
+- **Pairs.** Each pair must contain two real scalars or *None* (a *bool* counts as 0 or 1). Malformed pairs, including zero-dimensional or nested matrix elements and non-numeric endpoints, raise an *LPPinvInputError* ("Each bounds element must be a (low, high) pair."), and so does an endpoint too large for a float (e.g. 10**400: "bounds must be numbers within the float range.").
 - **Empty sequences** (`[]`, `()` or an empty array) are rejected with an *LPPinvInputError*, even with `non_negative=False`; use *None* for default bounds.
 
 `replace_value` : *float* or *None*, default = *np.nan*<br>
@@ -598,7 +598,7 @@ Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular Two-Step Conve
 
 and the version of the package you used (`lppinv.__version__`):
 
-pylppinv, version 5.0.1: Linear Programming via Regularized Least Squares [Python package]. [https://github.com/econcz/pylppinv](https://github.com/econcz/pylppinv)
+pylppinv, version 5.1.0: Linear Programming via Regularized Least Squares [Python package]. [https://github.com/econcz/pylppinv](https://github.com/econcz/pylppinv)
 
 ```bibtex
 @article{bolotov2025clsp,
@@ -615,14 +615,14 @@ pylppinv, version 5.0.1: Linear Programming via Regularized Least Squares [Pytho
 
 @software{pylppinv,
   title   = {pylppinv: Linear Programming via Regularized Least Squares},
-  version = {5.0.1},
+  version = {5.1.0},
   url     = {https://github.com/econcz/pylppinv}
 }
 ```
 
 ## Acknowledgements
 
-The preparation of versions 5.0.0 and 5.0.1 — code changes, tests and documentation — was assisted by Claude (Anthropic), an AI assistant.
+The preparation of versions 5.0.0, 5.0.1 and 5.1.0 — code changes, tests and documentation — was assisted by Claude (Anthropic), an AI assistant.
 
 ## Bibliography
 Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular Two-Step Convex Optimization-Based Estimator for Ill-Posed Problems. *Mathematics*, *13*(21), 3476. [https://doi.org/10.3390/math13213476](https://doi.org/10.3390/math13213476)

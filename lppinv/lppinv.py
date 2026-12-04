@@ -349,6 +349,10 @@ def lppinv(
     else:
         raise LPPinvInputError("Each bounds element must be a (low, high) "
                                "pair.")
+    # 10**400 has no float value (an OverflowError in CLSP)
+    if not all(v is None or _float(v) for lh in bounds for v in lh):
+        raise LPPinvInputError("bounds must be numbers within the float "
+                               "range.")
     if non_negative and any((l is not None and l < 0) or
                             (h is not None and h < 0) for l, h in bounds):
         raise LPPinvInputError("Negative lower or upper bounds are not "
