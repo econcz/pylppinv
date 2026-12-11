@@ -1,5 +1,5 @@
 """
-Regression and acceptance tests for pylppinv 5.1.0.
+Regression and acceptance tests for pylppinv 5.1.2.
 
 The references are computed with numpy, scipy and cvxpy only. Runs under
 pytest or as a plain script: `python tests/test_lppinv.py`. With the
@@ -101,7 +101,7 @@ def _close(a, b, tol=TOL):
 def test_imports_package_under_test():
     path = Path(pkg.__file__).resolve().parent
     assert (path == ROOT / "lppinv") != INSTALLED
-    assert pkg.__version__ == "5.1.0"
+    assert pkg.__version__ == "5.1.2"
     assert int(clsp.__version__.split(".")[0]) >= 5
 
 # 1. Canonical form: C = [A_ub; A_eq], S = [I; 0], bounds, slack_sign
